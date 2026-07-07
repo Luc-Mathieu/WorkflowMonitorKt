@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.workflowmonitor.data.api.GitHubRepository
+import com.workflowmonitor.data.api.SupabaseClientManager
 import com.workflowmonitor.data.model.CheckAnnotation
 import com.workflowmonitor.data.model.DevModeData
 import com.workflowmonitor.data.model.RdpCredentials
@@ -14,6 +15,11 @@ import com.workflowmonitor.notification.NotificationHelper
 import com.workflowmonitor.util.AnnotationFlags
 import com.workflowmonitor.util.LogParser
 import com.workflowmonitor.worker.WorkflowNotificationWorker
+import com.google.gson.JsonParser
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.PostgrestAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +54,8 @@ class LiveSessionViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<LiveSessionUiState> = _state
 
     private var pollJob: Job? = null
+    private var supabaseJob: Job? = null
+    private var supabaseActive = false
     private var currentRunId: Long = -1L
     private var credentialsFound = false
     private var notifiedReady = false
@@ -80,6 +88,78 @@ class LiveSessionViewModel(app: Application) : AndroidViewModel(app) {
                 error = "GitHub credentials not configured. Go to Setup and enter your PAT, Owner, and Repo.",
             )
             return
+        }
+
+        supabaseJob?.cancel()
+        supabaseActive = false
+        if (creds.isSupabaseConfigured) {
+            supabaseJob = viewModelScope.launch {
+                try {
+                    val client = SupabaseClientManager.getClient(creds.supabaseUrl, creds.supabaseKey)
+                    
+                    // 1. One-time initial fetch
+                    val response = client.postgrest["workflow_sessions"].select {
+                        filter {
+                            eq("run_id", runId)
+                        }
+                    }
+                    val initialData = response.bodyAsText()
+                    val parsedCreds = parseSupabaseCredentials(initialData)
+                    if (parsedCreds != null) {
+                        supabaseActive = true
+                        _state.value = _state.value.copy(
+                            credentials = parsedCreds,
+                            credentialSource = "supabase"
+                        )
+                        if (parsedCreds.hasCredentials) {
+                            credentialsFound = true
+                        }
+                        if (parsedCreds.status == "READY" && !notifiedReady) {
+                            notifiedReady = true
+                            notifier.notifyWorkflowReady(runId)
+                        }
+                    } else {
+                        supabaseActive = true
+                    }
+
+                    // 2. Realtime subscription
+                    val channel = client.realtime.createChannel("run_$runId")
+                    val changeFlow = channel.postgresChangeFlow<PostgrestAction>(schema = "public") {
+                        table = "workflow_sessions"
+                        filter = "run_id=eq.$runId"
+                    }
+                    channel.subscribe()
+                    changeFlow.collect { action ->
+                        val record = when (action) {
+                            is PostgrestAction.Insert -> action.record.toString()
+                            is PostgrestAction.Update -> action.record.toString()
+                            else -> null
+                        }
+                        if (record != null) {
+                            val newCreds = parseSupabaseCredentials(record)
+                            if (newCreds != null) {
+                                supabaseActive = true
+                                if (newCreds.hasCredentials) {
+                                    credentialsFound = true
+                                }
+                                _state.value = _state.value.copy(
+                                    credentials = newCreds,
+                                    credentialSource = "supabase"
+                                )
+                                if (newCreds.status == "READY" && !notifiedReady) {
+                                    notifiedReady = true
+                                    notifier.notifyWorkflowReady(runId)
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    supabaseActive = false
+                    _state.value = _state.value.copy(
+                        error = "Supabase connection failed: ${e.message}. Using GitHub polling fallback."
+                    )
+                }
+            }
         }
 
         pollJob?.cancel()
@@ -122,44 +202,51 @@ class LiveSessionViewModel(app: Application) : AndroidViewModel(app) {
                             LogParser.parseStepStatus(jobs)
                         } catch (_: Exception) { stepStatus }
 
-                        // Fetch annotations (primary credential source)
-                        when (run.status) {
-                            "in_progress", "queued" -> {
-                                if (AnnotationFlags.USE_GITHUB_ANNOTATIONS) {
-                                    try {
-                                        val checkRuns = repo.getCheckRunsForCommit(creds, run.headSha)
-                                        val allAnnotations = mutableListOf<CheckAnnotation>()
+                        // Fetch annotations if Supabase is NOT active
+                        if (!supabaseActive) {
+                            when (run.status) {
+                                "in_progress", "queued" -> {
+                                    if (AnnotationFlags.USE_GITHUB_ANNOTATIONS) {
+                                        try {
+                                            val checkRuns = repo.getCheckRunsForCommit(creds, run.headSha)
+                                            val allAnnotations = mutableListOf<CheckAnnotation>()
 
-                                        for (cr in checkRuns) {
-                                            checkRunId = cr.id
-                                            val anns = try {
-                                                repo.getAnnotationsForCheckRun(creds, cr.id)
-                                            } catch (_: Exception) { emptyList() }
-                                            annotationCount += anns.size
-                                            allAnnotations.addAll(anns)
-                                        }
-                                        annotationCount = allAnnotations.size
+                                            for (cr in checkRuns) {
+                                                checkRunId = cr.id
+                                                val anns = try {
+                                                    repo.getAnnotationsForCheckRun(creds, cr.id)
+                                                } catch (_: Exception) { emptyList() }
+                                                annotationCount += anns.size
+                                                allAnnotations.addAll(anns)
+                                            }
+                                            annotationCount = allAnnotations.size
 
-                                        val parsed = LogParser.parseFromAnnotations(allAnnotations)
-                                        if (parsed.hasCredentials) {
-                                            credentials = parsed
-                                            credentialSource = "annotations"
-                                            if (!credentialsFound) {
-                                                credentialsFound = true
-                                                backoffAttempt = 0
+                                            val parsed = LogParser.parseFromAnnotations(allAnnotations)
+                                            if (parsed.hasCredentials) {
+                                                credentials = parsed
+                                                credentialSource = "annotations"
+                                                if (!credentialsFound) {
+                                                    credentialsFound = true
+                                                    backoffAttempt = 0
+                                                }
+                                                // Fire notification once
+                                                if (!notifiedReady) {
+                                                    notifiedReady = true
+                                                    notifier.notifyWorkflowReady(runId)
+                                                }
                                             }
-                                            // Fire notification once
-                                            if (!notifiedReady) {
-                                                notifiedReady = true
-                                                notifier.notifyWorkflowReady(runId)
-                                            }
-                                        }
-                                    } catch (_: Exception) { /* network hiccup */ }
+                                        } catch (_: Exception) { /* network hiccup */ }
+                                    }
+                                }
+
+                                "completed" -> {
+                                    // Clear credentials when workflow ends
+                                    credentials = null
+                                    credentialSource = null
                                 }
                             }
-
-                            "completed" -> {
-                                // Clear credentials when workflow ends
+                        } else {
+                            if (run.status == "completed") {
                                 credentials = null
                                 credentialSource = null
                             }
@@ -252,8 +339,42 @@ class LiveSessionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearError() { _state.value = _state.value.copy(error = null) }
 
+    private fun parseSupabaseCredentials(jsonStr: String): RdpCredentials? {
+        try {
+            // If the query returns a list (e.g. from select), parse the first element
+            val element = JsonParser.parseString(jsonStr)
+            val json = if (element.isJsonArray) {
+                val array = element.asJsonArray
+                if (array.size() == 0) return null
+                array.get(0).asJsonObject
+            } else {
+                element.asJsonObject
+            }
+
+            val address = if (json.has("address") && !json.get("address").isJsonNull) json.get("address").asString else null
+            val username = if (json.has("username") && !json.get("username").isJsonNull) json.get("username").asString else null
+            val password = if (json.has("password") && !json.get("password").isJsonNull) json.get("password").asString else null
+            val status = if (json.has("status") && !json.get("status").isJsonNull) json.get("status").asString else null
+            val heartbeatCount = if (json.has("heartbeat_count") && !json.get("heartbeat_count").isJsonNull) json.get("heartbeat_count").asInt else 0
+            val lastHeartbeat = if (json.has("last_heartbeat") && !json.get("last_heartbeat").isJsonNull) json.get("last_heartbeat").asString else null
+
+            return RdpCredentials(
+                address = address,
+                username = username,
+                password = password,
+                lastHeartbeat = lastHeartbeat,
+                heartbeatCount = heartbeatCount,
+                hasCredentials = address != null && username != null && password != null,
+                status = status
+            )
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         pollJob?.cancel()
+        supabaseJob?.cancel()
     }
 }
