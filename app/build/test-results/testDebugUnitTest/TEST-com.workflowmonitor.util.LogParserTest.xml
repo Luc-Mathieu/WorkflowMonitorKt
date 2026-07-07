@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.workflowmonitor.util.LogParserTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-07-04T09:24:46" hostname="DESKTOP-TE2OCJU" time="0.101">
+  <properties/>
+  <testcase name="calcRemaining - null startedAt returns full timeout" classname="com.workflowmonitor.util.LogParserTest" time="0.042"/>
+  <testcase name="formatDuration - seconds only" classname="com.workflowmonitor.util.LogParserTest" time="0.017"/>
+  <testcase name="parseFromAnnotations - empty list" classname="com.workflowmonitor.util.LogParserTest" time="0.008"/>
+  <testcase name="parseFromAnnotations - STATUS=RUNNING means no credentials yet" classname="com.workflowmonitor.util.LogParserTest" time="0.002"/>
+  <testcase name="parseFromAnnotations - whitespace and CRLF handling" classname="com.workflowmonitor.util.LogParserTest" time="0.001"/>
+  <testcase name="parse marker block - valid complete block" classname="com.workflowmonitor.util.LogParserTest" time="0.016"/>
+  <testcase name="parse marker block - mixed case" classname="com.workflowmonitor.util.LogParserTest" time="0.001"/>
+  <testcase name="parseFromAnnotations - complete credential set in single block" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <testcase name="parse fallback - heuristic patterns" classname="com.workflowmonitor.util.LogParserTest" time="0.001"/>
+  <testcase name="parseStepStatus - falls back to last completed step" classname="com.workflowmonitor.util.LogParserTest" time="0.002"/>
+  <testcase name="parse marker block - missing all fields returns null and falls back" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <testcase name="formatDuration - typical values" classname="com.workflowmonitor.util.LogParserTest" time="0.001"/>
+  <testcase name="parse marker block - CRLF line endings" classname="com.workflowmonitor.util.LogParserTest" time="0.003"/>
+  <testcase name="parseStepStatus - in-progress step detected" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <testcase name="parseFromAnnotations - non-RDP annotations are ignored" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <testcase name="parseFromAnnotations - individual KEY=VALUE fallback" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <testcase name="formatDuration - zero hours" classname="com.workflowmonitor.util.LogParserTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
