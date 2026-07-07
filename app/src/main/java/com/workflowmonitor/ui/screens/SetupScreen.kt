@@ -135,6 +135,40 @@ fun SetupScreen(
                 singleLine = true,
             )
 
+            // Supabase Config
+            Spacer(Modifier.height(4.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(4.dp))
+            Text("Supabase Integration (Optional)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary)
+            Text("Using Supabase bypasses GitHub API rate limits and updates in real-time.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            Spacer(Modifier.height(4.dp))
+            Text("Supabase URL",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = state.supabaseUrl,
+                onValueChange = vm::onSupabaseUrlChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("e.g. https://xyz.supabase.co") },
+                singleLine = true,
+            )
+
+            Text("Supabase Anon Key",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = state.supabaseKey,
+                onValueChange = vm::onSupabaseKeyChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("your-anon-key") },
+                singleLine = true,
+            )
+
             // Annotation Tester shortcut
             Spacer(Modifier.height(4.dp))
             HorizontalDivider()

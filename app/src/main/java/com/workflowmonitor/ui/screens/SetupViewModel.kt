@@ -15,6 +15,8 @@ data class SetupUiState(
     val owner: String = "",
     val repo: String = "",
     val branch: String = "main",
+    val supabaseUrl: String = "",
+    val supabaseKey: String = "",
     val showPat: Boolean = false,
     val validating: Boolean = false,
     val saving: Boolean = false,
@@ -34,20 +36,24 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val creds = store.load()
         _state.value = _state.value.copy(
-            pat    = creds.pat,
-            owner  = creds.owner,
-            repo   = creds.repo,
-            branch = creds.branch,
+            pat         = creds.pat,
+            owner       = creds.owner,
+            repo        = creds.repo,
+            branch      = creds.branch,
+            supabaseUrl = creds.supabaseUrl,
+            supabaseKey = creds.supabaseKey,
         )
     }
 
-    fun onPatChange(v: String)    { _state.value = _state.value.copy(pat = v, validatedUser = null) }
-    fun onOwnerChange(v: String)  { _state.value = _state.value.copy(owner = v) }
-    fun onRepoChange(v: String)   { _state.value = _state.value.copy(repo = v) }
-    fun onBranchChange(v: String) { _state.value = _state.value.copy(branch = v) }
-    fun toggleShowPat()           { _state.value = _state.value.copy(showPat = !_state.value.showPat) }
-    fun clearError()              { _state.value = _state.value.copy(error = null) }
-    fun clearSaved()              { _state.value = _state.value.copy(saved = false) }
+    fun onPatChange(v: String)         { _state.value = _state.value.copy(pat = v, validatedUser = null) }
+    fun onOwnerChange(v: String)       { _state.value = _state.value.copy(owner = v) }
+    fun onRepoChange(v: String)        { _state.value = _state.value.copy(repo = v) }
+    fun onBranchChange(v: String)      { _state.value = _state.value.copy(branch = v) }
+    fun onSupabaseUrlChange(v: String) { _state.value = _state.value.copy(supabaseUrl = v) }
+    fun onSupabaseKeyChange(v: String) { _state.value = _state.value.copy(supabaseKey = v) }
+    fun toggleShowPat()                { _state.value = _state.value.copy(showPat = !_state.value.showPat) }
+    fun clearError()                   { _state.value = _state.value.copy(error = null) }
+    fun clearSaved()                   { _state.value = _state.value.copy(saved = false) }
 
     fun validatePat() {
         val pat = _state.value.pat.trim()
@@ -75,10 +81,12 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 store.save(
                     Credentials(
-                        pat    = s.pat.trim(),
-                        owner  = s.owner.trim(),
-                        repo   = s.repo.trim(),
-                        branch = s.branch.trim().ifBlank { "main" },
+                        pat         = s.pat.trim(),
+                        owner       = s.owner.trim(),
+                        repo        = s.repo.trim(),
+                        branch      = s.branch.trim().ifBlank { "main" },
+                        supabaseUrl = s.supabaseUrl.trim(),
+                        supabaseKey = s.supabaseKey.trim(),
                     )
                 )
                 _state.value = _state.value.copy(saved = true)
